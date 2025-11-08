@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Pong - Ultimate Edition</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #0a0a0f;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #gameCanvas {
+            display: block;
+            background: linear-gradient(135deg, #0a0a0f 0%, #1a0a2e 50%, #0a0a0f 100%);
+            box-shadow: 0 0 50px rgba(138, 43, 226, 0.5),
+                        inset 0 0 100px rgba(138, 43, 226, 0.1);
+        }
+
+        /* Menu Overlay Styles */
+        .menu-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 10, 15, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            backdrop-filter: blur(10px);
+        }
+
+        .menu-overlay.hidden {
+            display: none;
+        }
+
+        .menu-title {
+            font-size: 4rem;
+            font-weight: bold;
+            margin-bottom: 2rem;
+            text-transform: uppercase;
+            letter-spacing: 0.3rem;
+            background: linear-gradient(45deg, #ff006e, #8338ec, #3a86ff, #06ffa5);
+            background-size: 300% 300%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: gradientShift 3s ease infinite;
+            text-shadow: 0 0 30px rgba(131, 56, 236, 0.8);
+            filter: drop-shadow(0 0 20px rgba(131, 56, 236, 0.6));
+        }
+
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .menu-button {
+            padding: 1rem 3rem;
+            margin: 0.5rem;
+            font-size: 1.5rem;
+            font-family: 'Courier New', monospace;
+            background: transparent;
+            color: #06ffa5;
+            border: 2px solid #06ffa5;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.2rem;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .menu-button::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            background: rgba(6, 255, 165, 0.2);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            transition: width 0.5s, height 0.5s;
+        }
+
+        .menu-button:hover::before {
+            width: 300px;
+            height: 300px;
+        }
+
+        .menu-button:hover {
+            color: #fff;
+            border-color: #06ffa5;
+            box-shadow: 0 0 20px rgba(6, 255, 165, 0.6),
+                        inset 0 0 20px rgba(6, 255, 165, 0.2);
+            transform: scale(1.05);
+        }
+
+        .menu-button.selected {
+            background: rgba(6, 255, 165, 0.2);
+            box-shadow: 0 0 30px rgba(6, 255, 165, 0.8);
+        }
+
+        .menu-section {
+            margin: 2rem 0;
+            text-align: center;
+        }
+
+        .menu-subtitle {
+            font-size: 1.5rem;
+            color: #8338ec;
+            text-shadow: 0 0 10px rgba(131, 56, 236, 0.8);
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.2rem;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .pause-text {
+            font-size: 3rem;
+            color: #ff006e;
+            text-shadow: 0 0 20px rgba(255, 0, 110, 0.8);
+            margin-bottom: 2rem;
+            animation: pulse 2s ease infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.05); }
+        }
+
+        .win-message {
+            font-size: 2.5rem;
+            margin-bottom: 2rem;
+            text-shadow: 0 0 20px currentColor;
+        }
+
+        .player1-color {
+            color: #06ffa5;
+        }
+
+        .player2-color {
+            color: #ff006e;
+        }
+
+        @media (max-width: 768px) {
+            .menu-title {
+                font-size: 2.5rem;
+            }
+
+            .menu-button {
+                padding: 0.75rem 2rem;
+                font-size: 1.2rem;
+            }
+
+            .menu-subtitle {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Menu -->
+        <div id="startMenu" class="menu-overlay">
+            <h1 class="menu-title">Neon Pong</h1>
+
+            <div class="menu-section">
+                <h2 class="menu-subtitle">Select Mode</h2>
+                <div class="button-group">
+                    <button class="menu-button" id="singlePlayerBtn">Single Player</button>
+                    <button class="menu-button" id="twoPlayerBtn">Two Player</button>
+                </div>
+            </div>
+
+            <div class="menu-section" id="difficultySection" style="display: none;">
+                <h2 class="menu-subtitle">Select Difficulty</h2>
+                <div class="button-group">
+                    <button class="menu-button" id="easyBtn">Easy</button>
+                    <button class="menu-button" id="mediumBtn">Medium</button>
+                    <button class="menu-button" id="hardBtn">Hard</button>
+                </div>
+            </div>
+
+            <div class="menu-section" id="startSection" style="display: none;">
+                <button class="menu-button selected" id="startBtn">Start Game</button>
+            </div>
+        </div>
+
+        <!-- Pause Menu -->
+        <div id="pauseMenu" class="menu-overlay hidden">
+            <h1 class="pause-text">PAUSED</h1>
+            <div class="button-group">
+                <button class="menu-button" id="resumeBtn">Resume</button>
+                <button class="menu-button" id="restartBtn">Restart</button>
+                <button class="menu-button" id="mainMenuBtn">Main Menu</button>
+            </div>
+        </div>
+
+        <!-- Win Screen -->
+        <div id="winMenu" class="menu-overlay hidden">
+            <h1 class="win-message" id="winMessage">Player Wins!</h1>
+            <div class="button-group">
+                <button class="menu-button" id="playAgainBtn">Play Again</button>
+                <button class="menu-button" id="winMainMenuBtn">Main Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        'use strict';
+
+        // ============================================================================
+        // AUDIO SYSTEM - Generates sound effects using Web Audio API
+        // ============================================================================
+        class AudioSystem {
+            constructor() {
+                this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                this.masterVolume = 0.3;
+            }
+
+            /**
+             * Play a paddle hit sound with a bright, sharp tone
+             */
+            playPaddleHit() {
+                const oscillator = this.audioContext.createOscillator();
+                const gainNode = this.audioContext.createGain();
+
+                oscillator.connect(gainNode);
+                gainNode.connect(this.audioContext.destination);
+
+                oscillator.frequency.setValueAtTime(800, this.audioContext.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(400, this.audioContext.currentTime + 0.1);
+
+                gainNode.gain.setValueAtTime(this.masterVolume, this.audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + 0.1);
+
+                oscillator.type = 'sine';
+                oscillator.start(this.audioContext.currentTime);
+                oscillator.stop(this.audioContext.currentTime + 0.1);
+            }
+
+            /**
+             * Play a wall hit sound with a lower pitch
+             */
+            playWallHit() {
+                const oscillator = this.audioContext.createOscillator();
+                const gainNode = this.audioContext.createGain();
+
+                oscillator.connect(gainNode);
+                gainNode.connect(this.audioContext.destination);
+
+                oscillator.frequency.setValueAtTime(300, this.audioContext.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(150, this.audioContext.currentTime + 0.08);
+
+                gainNode.gain.setValueAtTime(this.masterVolume * 0.7, this.audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + 0.08);
+
+                oscillator.type = 'square';
+                oscillator.start(this.audioContext.currentTime);
+                oscillator.stop(this.audioContext.currentTime + 0.08);
+            }
+
+            /**
+             * Play a score sound with ascending notes
+             */
+            playScore() {
+                const times = [0, 0.1, 0.2];
+                const frequencies = [400, 500, 600];
+
+                times.forEach((time, i) => {
+                    const oscillator = this.audioContext.createOscillator();
+                    const gainNode = this.audioContext.createGain();
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+
+                    oscillator.frequency.setValueAtTime(frequencies[i], this.audioContext.currentTime + time);
+                    gainNode.gain.setValueAtTime(this.masterVolume * 0.5, this.audioContext.currentTime + time);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + time + 0.2);
+
+                    oscillator.type = 'sine';
+                    oscillator.start(this.audioContext.currentTime + time);
+                    oscillator.stop(this.audioContext.currentTime + time + 0.2);
+                });
+            }
+
+            /**
+             * Play game over sound with descending dramatic notes
+             */
+            playGameOver() {
+                const times = [0, 0.15, 0.3, 0.45];
+                const frequencies = [600, 500, 400, 300];
+
+                times.forEach((time, i) => {
+                    const oscillator = this.audioContext.createOscillator();
+                    const gainNode = this.audioContext.createGain();
+
+                    oscillator.connect(gainNode);
+                    gainNode.connect(this.audioContext.destination);
+
+                    oscillator.frequency.setValueAtTime(frequencies[i], this.audioContext.currentTime + time);
+                    gainNode.gain.setValueAtTime(this.masterVolume * 0.6, this.audioContext.currentTime + time);
+                    gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + time + 0.3);
+
+                    oscillator.type = 'triangle';
+                    oscillator.start(this.audioContext.currentTime + time);
+                    oscillator.stop(this.audioContext.currentTime + time + 0.3);
+                });
+            }
+        }
+
+        // ============================================================================
+        // PARTICLE CLASS - Individual particle for visual effects
+        // ============================================================================
+        class Particle {
+            constructor(x, y, vx, vy, color, size, life) {
+                this.x = x;
+                this.y = y;
+                this.vx = vx;
+                this.vy = vy;
+                this.color = color;
+                this.size = size;
+                this.life = life;
+                this.maxLife = life;
+                this.alpha = 1;
+            }
+
+            /**
+             * Update particle position and lifetime
+             */
+            update(deltaTime) {
+                this.x += this.vx * deltaTime * 60;
+                this.y += this.vy * deltaTime * 60;
+                this.life -= deltaTime;
+                this.alpha = this.life / this.maxLife;
+
+                // Apply gravity and friction
+                this.vy += 0.1 * deltaTime * 60;
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+            }
+
+            /**
+             * Render particle with glow effect
+             */
+            render(ctx) {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+
+                // Outer glow
+                const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.size * 3);
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(0.5, this.color.replace('1)', '0.3)'));
+                gradient.addColorStop(1, this.color.replace('1)', '0)'));
+
+                ctx.fillStyle = gradient;
+                ctx.fillRect(this.x - this.size * 3, this.y - this.size * 3, this.size * 6, this.size * 6);
+
+                // Core particle
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                ctx.fillRect(this.x - this.size / 2, this.y - this.size / 2, this.size, this.size);
+
+                ctx.restore();
+            }
+
+            /**
+             * Check if particle is still alive
+             */
+            isDead() {
+                return this.life <= 0;
+            }
+        }
+
+        // ============================================================================
+        // PARTICLE SYSTEM - Manages multiple particle effects
+        // ============================================================================
+        class ParticleSystem {
+            constructor() {
+                this.particles = [];
+            }
+
+            /**
+             * Create explosion effect at specified position
+             */
+            createExplosion(x, y, color, count = 20) {
+                for (let i = 0; i < count; i++) {
+                    const angle = (Math.PI * 2 * i) / count;
+                    const speed = 2 + Math.random() * 3;
+                    const vx = Math.cos(angle) * speed;
+                    const vy = Math.sin(angle) * speed;
+                    const size = 2 + Math.random() * 3;
+                    const life = 0.5 + Math.random() * 0.5;
+
+                    this.particles.push(new Particle(x, y, vx, vy, color, size, life));
+                }
+            }
+
+            /**
+             * Create spark effect (directional particles)
+             */
+            createSparks(x, y, directionX, directionY, color, count = 10) {
+                for (let i = 0; i < count; i++) {
+                    const spread = 0.5;
+                    const vx = directionX * (3 + Math.random() * 2) + (Math.random() - 0.5) * spread;
+                    const vy = directionY * (3 + Math.random() * 2) + (Math.random() - 0.5) * spread;
+                    const size = 1 + Math.random() * 2;
+                    const life = 0.3 + Math.random() * 0.4;
+
+                    this.particles.push(new Particle(x, y, vx, vy, color, size, life));
+                }
+            }
+
+            /**
+             * Create trail effect for moving objects
+             */
+            createTrail(x, y, color, size = 2) {
+                const life = 0.3;
+                this.particles.push(new Particle(x, y, 0, 0, color, size, life));
+            }
+
+            /**
+             * Update all particles
+             */
+            update(deltaTime) {
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    this.particles[i].update(deltaTime);
+                    if (this.particles[i].isDead()) {
+                        this.particles.splice(i, 1);
+                    }
+                }
+            }
+
+            /**
+             * Render all particles
+             */
+            render(ctx) {
+                this.particles.forEach(particle => particle.render(ctx));
+            }
+
+            /**
+             * Clear all particles
+             */
+            clear() {
+                this.particles = [];
+            }
+        }
+
+        // ============================================================================
+        // PADDLE CLASS - Represents a player paddle
+        // ============================================================================
+        class Paddle {
+            constructor(x, y, width, height, color, controls) {
+                this.x = x;
+                this.y = y;
+                this.width = width;
+                this.height = height;
+                this.color = color;
+                this.speed = 8;
+                this.dy = 0;
+                this.controls = controls; // { up: 'KeyW', down: 'KeyS' }
+                this.score = 0;
+            }
+
+            /**
+             * Update paddle position based on velocity
+             */
+            update(deltaTime, canvasHeight) {
+                this.y += this.dy * this.speed * deltaTime * 60;
+
+                // Keep paddle within bounds
+                if (this.y < 0) {
+                    this.y = 0;
+                }
+                if (this.y + this.height > canvasHeight) {
+                    this.y = canvasHeight - this.height;
+                }
+            }
+
+            /**
+             * Render paddle with neon glow effect
+             */
+            render(ctx) {
+                ctx.save();
+
+                // Outer glow layers
+                for (let i = 0; i < 3; i++) {
+                    ctx.shadowBlur = 20 + i * 10;
+                    ctx.shadowColor = this.color;
+                    ctx.fillStyle = this.color;
+                    ctx.fillRect(this.x, this.y, this.width, this.height);
+                }
+
+                // Core paddle
+                ctx.shadowBlur = 0;
+                const gradient = ctx.createLinearGradient(this.x, this.y, this.x + this.width, this.y);
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(0.5, '#ffffff');
+                gradient.addColorStop(1, this.color);
+                ctx.fillStyle = gradient;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+
+                ctx.restore();
+            }
+
+            /**
+             * Handle key down events
+             */
+            keyDown(code) {
+                if (code === this.controls.up) {
+                    this.dy = -1;
+                } else if (code === this.controls.down) {
+                    this.dy = 1;
+                }
+            }
+
+            /**
+             * Handle key up events
+             */
+            keyUp(code) {
+                if (code === this.controls.up || code === this.controls.down) {
+                    this.dy = 0;
+                }
+            }
+
+            /**
+             * Get the center Y position of the paddle
+             */
+            getCenterY() {
+                return this.y + this.height / 2;
+            }
+
+            /**
+             * Reset paddle to initial position
+             */
+            reset(y) {
+                this.y = y;
+                this.dy = 0;
+            }
+        }
+
+        // ============================================================================
+        // BALL CLASS - Represents the game ball
+        // ============================================================================
+        class Ball {
+            constructor(x, y, radius, color) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.vx = 0;
+                this.vy = 0;
+                this.baseSpeed = 6;
+                this.maxSpeed = 12;
+                this.trail = []; // Store previous positions for trail effect
+                this.maxTrailLength = 10;
+            }
+
+            /**
+             * Initialize ball velocity for serve
+             */
+            serve(direction = 1) {
+                const angle = (Math.random() - 0.5) * Math.PI / 3; // Random angle within 60 degrees
+                this.vx = Math.cos(angle) * this.baseSpeed * direction;
+                this.vy = Math.sin(angle) * this.baseSpeed;
+            }
+
+            /**
+             * Update ball position and trail
+             */
+            update(deltaTime) {
+                // Store current position for trail
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > this.maxTrailLength) {
+                    this.trail.shift();
+                }
+
+                this.x += this.vx * deltaTime * 60;
+                this.y += this.vy * deltaTime * 60;
+            }
+
+            /**
+             * Render ball with trail and glow effects
+             */
+            render(ctx) {
+                ctx.save();
+
+                // Render trail
+                this.trail.forEach((pos, i) => {
+                    const alpha = (i + 1) / this.trail.length * 0.5;
+                    const size = this.radius * ((i + 1) / this.trail.length);
+
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = this.color;
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = this.color;
+                    ctx.beginPath();
+                    ctx.arc(pos.x, pos.y, size, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                ctx.globalAlpha = 1;
+
+                // Outer glow
+                const gradient = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius * 3);
+                gradient.addColorStop(0, this.color);
+                gradient.addColorStop(0.3, this.color.replace('1)', '0.5)'));
+                gradient.addColorStop(1, this.color.replace('1)', '0)'));
+                ctx.fillStyle = gradient;
+                ctx.fillRect(this.x - this.radius * 3, this.y - this.radius * 3, this.radius * 6, this.radius * 6);
+
+                // Core ball
+                ctx.shadowBlur = 30;
+                ctx.shadowColor = this.color;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Inner highlight
+                const innerGradient = ctx.createRadialGradient(
+                    this.x - this.radius / 3,
+                    this.y - this.radius / 3,
+                    0,
+                    this.x,
+                    this.y,
+                    this.radius
+                );
+                innerGradient.addColorStop(0, 'rgba(255, 255, 255, 0.8)');
+                innerGradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                ctx.fillStyle = innerGradient;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            /**
+             * Bounce ball off horizontal surfaces
+             */
+            bounceY() {
+                this.vy = -this.vy;
+            }
+
+            /**
+             * Bounce ball off paddle with spin effect
+             */
+            bouncePaddle(paddle) {
+                // Calculate hit position relative to paddle center (-1 to 1)
+                const hitPos = (this.y - paddle.getCenterY()) / (paddle.height / 2);
+
+                // Add spin based on hit position
+                this.vy = hitPos * this.baseSpeed * 0.8;
+
+                // Reverse and slightly increase horizontal velocity
+                this.vx = -this.vx * 1.05;
+
+                // Clamp to max speed
+                const speed = Math.sqrt(this.vx * this.vx + this.vy * this.vy);
+                if (speed > this.maxSpeed) {
+                    this.vx = (this.vx / speed) * this.maxSpeed;
+                    this.vy = (this.vy / speed) * this.maxSpeed;
+                }
+            }
+
+            /**
+             * Reset ball to center position
+             */
+            reset(x, y) {
+                this.x = x;
+                this.y = y;
+                this.vx = 0;
+                this.vy = 0;
+                this.trail = [];
+            }
+        }
+
+        // ============================================================================
+        // AI CONTROLLER - Controls AI paddle behavior
+        // ============================================================================
+        class AIController {
+            constructor(paddle, ball, difficulty = 'medium') {
+                this.paddle = paddle;
+                this.ball = ball;
+                this.setDifficulty(difficulty);
+                this.reactionDelay = 0;
+                this.targetY = paddle.y;
+            }
+
+            /**
+             * Set AI difficulty parameters
+             */
+            setDifficulty(difficulty) {
+                const settings = {
+                    easy: { speed: 0.5, accuracy: 0.6, reactionTime: 0.3 },
+                    medium: { speed: 0.75, accuracy: 0.8, reactionTime: 0.15 },
+                    hard: { speed: 0.95, accuracy: 0.95, reactionTime: 0.05 }
+                };
+
+                this.difficulty = difficulty;
+                this.settings = settings[difficulty] || settings.medium;
+            }
+
+            /**
+             * Update AI paddle movement
+             */
+            update(deltaTime) {
+                this.reactionDelay -= deltaTime;
+
+                // Only update target if reaction delay has passed
+                if (this.reactionDelay <= 0) {
+                    this.reactionDelay = this.settings.reactionTime;
+
+                    // Predict where the ball will be
+                    let predictedY = this.ball.y;
+
+                    // Add error based on accuracy
+                    const error = (1 - this.settings.accuracy) * this.paddle.height * (Math.random() - 0.5);
+                    this.targetY = predictedY + error;
+                }
+
+                // Move paddle towards target
+                const paddleCenter = this.paddle.getCenterY();
+                const diff = this.targetY - paddleCenter;
+                const moveThreshold = 5;
+
+                if (Math.abs(diff) > moveThreshold) {
+                    if (diff > 0) {
+                        this.paddle.dy = this.settings.speed;
+                    } else {
+                        this.paddle.dy = -this.settings.speed;
+                    }
+                } else {
+                    this.paddle.dy = 0;
+                }
+            }
+        }
+
+        // ============================================================================
+        // BACKGROUND ANIMATOR - Creates animated background effects
+        // ============================================================================
+        class BackgroundAnimator {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.particles = [];
+                this.initParticles();
+            }
+
+            /**
+             * Initialize background particles
+             */
+            initParticles() {
+                for (let i = 0; i < 30; i++) {
+                    this.particles.push({
+                        x: Math.random() * this.canvas.width,
+                        y: Math.random() * this.canvas.height,
+                        vx: (Math.random() - 0.5) * 0.5,
+                        vy: (Math.random() - 0.5) * 0.5,
+                        size: Math.random() * 2 + 1,
+                        hue: Math.random() * 360
+                    });
+                }
+            }
+
+            /**
+             * Update background particles
+             */
+            update(deltaTime) {
+                this.particles.forEach(p => {
+                    p.x += p.vx * deltaTime * 60;
+                    p.y += p.vy * deltaTime * 60;
+
+                    // Wrap around screen
+                    if (p.x < 0) p.x = this.canvas.width;
+                    if (p.x > this.canvas.width) p.x = 0;
+                    if (p.y < 0) p.y = this.canvas.height;
+                    if (p.y > this.canvas.height) p.y = 0;
+
+                    p.hue = (p.hue + 0.5 * deltaTime * 60) % 360;
+                });
+            }
+
+            /**
+             * Render background effects
+             */
+            render(ctx) {
+                ctx.save();
+
+                // Draw particles
+                this.particles.forEach(p => {
+                    ctx.globalAlpha = 0.3;
+                    ctx.fillStyle = `hsl(${p.hue}, 100%, 50%)`;
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = `hsl(${p.hue}, 100%, 50%)`;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                ctx.restore();
+            }
+
+            /**
+             * Resize background for new canvas dimensions
+             */
+            resize(width, height) {
+                this.canvas.width = width;
+                this.canvas.height = height;
+                this.particles = [];
+                this.initParticles();
+            }
+        }
+
+        // ============================================================================
+        // GAME CLASS - Main game controller
+        // ============================================================================
+        class Game {
+            constructor(canvas) {
+                this.canvas = canvas;
+                this.ctx = canvas.getContext('2d');
+                this.width = 1280;
+                this.height = 720;
+                this.resizeCanvas();
+
+                // Game state
+                this.state = 'menu'; // menu, playing, paused, gameOver
+                this.mode = null; // singlePlayer, twoPlayer
+                this.difficulty = 'medium';
+                this.winScore = 5;
+
+                // Initialize systems
+                this.audio = new AudioSystem();
+                this.particles = new ParticleSystem();
+                this.background = new BackgroundAnimator(canvas);
+
+                // Initialize game objects
+                this.initGameObjects();
+
+                // AI controller
+                this.ai = null;
+
+                // Input tracking
+                this.keys = {};
+
+                // Animation
+                this.lastTime = 0;
+                this.animationId = null;
+
+                // Bind methods
+                this.gameLoop = this.gameLoop.bind(this);
+                this.handleKeyDown = this.handleKeyDown.bind(this);
+                this.handleKeyUp = this.handleKeyUp.bind(this);
+                this.handleResize = this.handleResize.bind(this);
+
+                // Setup event listeners
+                this.setupEventListeners();
+            }
+
+            /**
+             * Initialize game objects (paddles, ball)
+             */
+            initGameObjects() {
+                const paddleWidth = 15;
+                const paddleHeight = 100;
+                const paddleOffset = 50;
+
+                this.paddle1 = new Paddle(
+                    paddleOffset,
+                    this.height / 2 - paddleHeight / 2,
+                    paddleWidth,
+                    paddleHeight,
+                    'rgba(6, 255, 165, 1)',
+                    { up: 'KeyW', down: 'KeyS' }
+                );
+
+                this.paddle2 = new Paddle(
+                    this.width - paddleOffset - paddleWidth,
+                    this.height / 2 - paddleHeight / 2,
+                    paddleWidth,
+                    paddleHeight,
+                    'rgba(255, 0, 110, 1)',
+                    { up: 'ArrowUp', down: 'ArrowDown' }
+                );
+
+                this.ball = new Ball(
+                    this.width / 2,
+                    this.height / 2,
+                    8,
+                    'rgba(131, 56, 236, 1)'
+                );
+            }
+
+            /**
+             * Setup event listeners
+             */
+            setupEventListeners() {
+                window.addEventListener('keydown', this.handleKeyDown);
+                window.addEventListener('keyup', this.handleKeyUp);
+                window.addEventListener('resize', this.handleResize);
+            }
+
+            /**
+             * Handle key down events
+             */
+            handleKeyDown(e) {
+                this.keys[e.code] = true;
+
+                if (this.state === 'playing') {
+                    this.paddle1.keyDown(e.code);
+                    if (this.mode === 'twoPlayer') {
+                        this.paddle2.keyDown(e.code);
+                    }
+
+                    // Pause game
+                    if (e.code === 'Escape' || e.code === 'Space') {
+                        this.pause();
+                    }
+                }
+            }
+
+            /**
+             * Handle key up events
+             */
+            handleKeyUp(e) {
+                this.keys[e.code] = false;
+
+                if (this.state === 'playing') {
+                    this.paddle1.keyUp(e.code);
+                    if (this.mode === 'twoPlayer') {
+                        this.paddle2.keyUp(e.code);
+                    }
+                }
+            }
+
+            /**
+             * Handle window resize
+             */
+            handleResize() {
+                this.resizeCanvas();
+            }
+
+            /**
+             * Resize canvas to fit window while maintaining aspect ratio
+             */
+            resizeCanvas() {
+                const windowWidth = window.innerWidth;
+                const windowHeight = window.innerHeight;
+                const gameAspect = this.width / this.height;
+                const windowAspect = windowWidth / windowHeight;
+
+                if (windowAspect > gameAspect) {
+                    // Window is wider than game
+                    this.canvas.height = windowHeight;
+                    this.canvas.width = windowHeight * gameAspect;
+                } else {
+                    // Window is taller than game
+                    this.canvas.width = windowWidth;
+                    this.canvas.height = windowWidth / gameAspect;
+                }
+
+                // Calculate scale for rendering
+                this.scaleX = this.canvas.width / this.width;
+                this.scaleY = this.canvas.height / this.height;
+            }
+
+            /**
+             * Start a new game
+             */
+            start(mode, difficulty = 'medium') {
+                this.mode = mode;
+                this.difficulty = difficulty;
+                this.state = 'playing';
+
+                // Reset scores
+                this.paddle1.score = 0;
+                this.paddle2.score = 0;
+
+                // Setup AI if single player
+                if (mode === 'singlePlayer') {
+                    this.ai = new AIController(this.paddle2, this.ball, difficulty);
+                } else {
+                    this.ai = null;
+                }
+
+                // Reset game objects
+                this.resetRound();
+
+                // Start game loop
+                this.lastTime = performance.now();
+                this.gameLoop();
+            }
+
+            /**
+             * Reset for new round
+             */
+            resetRound() {
+                const paddleHeight = 100;
+                this.paddle1.reset(this.height / 2 - paddleHeight / 2);
+                this.paddle2.reset(this.height / 2 - paddleHeight / 2);
+                this.ball.reset(this.width / 2, this.height / 2);
+
+                // Serve ball after short delay
+                setTimeout(() => {
+                    if (this.state === 'playing') {
+                        this.ball.serve(Math.random() > 0.5 ? 1 : -1);
+                    }
+                }, 1000);
+            }
+
+            /**
+             * Pause game
+             */
+            pause() {
+                if (this.state === 'playing') {
+                    this.state = 'paused';
+                    document.getElementById('pauseMenu').classList.remove('hidden');
+                }
+            }
+
+            /**
+             * Resume game
+             */
+            resume() {
+                if (this.state === 'paused') {
+                    this.state = 'playing';
+                    document.getElementById('pauseMenu').classList.add('hidden');
+                    this.lastTime = performance.now();
+                }
+            }
+
+            /**
+             * Restart game
+             */
+            restart() {
+                document.getElementById('pauseMenu').classList.add('hidden');
+                document.getElementById('winMenu').classList.add('hidden');
+                this.start(this.mode, this.difficulty);
+            }
+
+            /**
+             * Return to main menu
+             */
+            returnToMenu() {
+                this.state = 'menu';
+                this.particles.clear();
+                document.getElementById('pauseMenu').classList.add('hidden');
+                document.getElementById('winMenu').classList.add('hidden');
+                document.getElementById('startMenu').classList.remove('hidden');
+
+                // Reset menu selections
+                document.getElementById('difficultySection').style.display = 'none';
+                document.getElementById('startSection').style.display = 'none';
+                document.querySelectorAll('.menu-button').forEach(btn => {
+                    btn.classList.remove('selected');
+                });
+            }
+
+            /**
+             * Main game loop
+             */
+            gameLoop(currentTime = 0) {
+                if (this.state !== 'playing') {
+                    return;
+                }
+
+                const deltaTime = Math.min((currentTime - this.lastTime) / 1000, 0.1); // Cap at 100ms
+                this.lastTime = currentTime;
+
+                this.update(deltaTime);
+                this.render();
+
+                this.animationId = requestAnimationFrame(this.gameLoop);
+            }
+
+            /**
+             * Update game state
+             */
+            update(deltaTime) {
+                // Update background
+                this.background.update(deltaTime);
+
+                // Update paddles
+                this.paddle1.update(deltaTime, this.height);
+                this.paddle2.update(deltaTime, this.height);
+
+                // Update AI
+                if (this.ai && this.ball.vx > 0) { // Only react when ball is moving towards AI
+                    this.ai.update(deltaTime);
+                }
+
+                // Update ball
+                this.ball.update(deltaTime);
+
+                // Create ball trail particles
+                if (Math.random() < 0.3) {
+                    this.particles.createTrail(this.ball.x, this.ball.y, this.ball.color, 3);
+                }
+
+                // Update particles
+                this.particles.update(deltaTime);
+
+                // Collision detection
+                this.checkCollisions();
+            }
+
+            /**
+             * Check all collisions
+             */
+            checkCollisions() {
+                // Ball vs top/bottom walls
+                if (this.ball.y - this.ball.radius < 0 || this.ball.y + this.ball.radius > this.height) {
+                    this.ball.bounceY();
+                    this.ball.y = Math.max(this.ball.radius, Math.min(this.height - this.ball.radius, this.ball.y));
+                    this.audio.playWallHit();
+                    this.particles.createExplosion(
+                        this.ball.x,
+                        this.ball.y < this.height / 2 ? this.ball.radius : this.height - this.ball.radius,
+                        'rgba(58, 134, 255, 1)',
+                        15
+                    );
+                }
+
+                // Ball vs paddle 1
+                if (this.checkPaddleCollision(this.ball, this.paddle1)) {
+                    this.ball.bouncePaddle(this.paddle1);
+                    this.ball.x = this.paddle1.x + this.paddle1.width + this.ball.radius;
+                    this.audio.playPaddleHit();
+                    this.particles.createExplosion(this.ball.x - this.ball.radius, this.ball.y, this.paddle1.color, 25);
+                    this.particles.createSparks(this.ball.x - this.ball.radius, this.ball.y, 1, 0, this.paddle1.color, 15);
+                }
+
+                // Ball vs paddle 2
+                if (this.checkPaddleCollision(this.ball, this.paddle2)) {
+                    this.ball.bouncePaddle(this.paddle2);
+                    this.ball.x = this.paddle2.x - this.ball.radius;
+                    this.audio.playPaddleHit();
+                    this.particles.createExplosion(this.ball.x + this.ball.radius, this.ball.y, this.paddle2.color, 25);
+                    this.particles.createSparks(this.ball.x + this.ball.radius, this.ball.y, -1, 0, this.paddle2.color, 15);
+                }
+
+                // Ball out of bounds (scoring)
+                if (this.ball.x < 0) {
+                    this.score(this.paddle2);
+                } else if (this.ball.x > this.width) {
+                    this.score(this.paddle1);
+                }
+            }
+
+            /**
+             * Check collision between ball and paddle
+             */
+            checkPaddleCollision(ball, paddle) {
+                return ball.x - ball.radius < paddle.x + paddle.width &&
+                       ball.x + ball.radius > paddle.x &&
+                       ball.y - ball.radius < paddle.y + paddle.height &&
+                       ball.y + ball.radius > paddle.y;
+            }
+
+            /**
+             * Handle scoring
+             */
+            score(paddle) {
+                paddle.score++;
+                this.audio.playScore();
+
+                // Create score particles
+                const x = paddle === this.paddle1 ? this.width / 4 : this.width * 3 / 4;
+                const y = 100;
+                this.particles.createExplosion(x, y, paddle.color, 40);
+
+                // Check for win condition
+                if (paddle.score >= this.winScore) {
+                    this.gameOver(paddle);
+                } else {
+                    this.resetRound();
+                }
+            }
+
+            /**
+             * Handle game over
+             */
+            gameOver(winner) {
+                this.state = 'gameOver';
+                this.audio.playGameOver();
+
+                // Show win screen
+                const winMessage = document.getElementById('winMessage');
+                if (winner === this.paddle1) {
+                    winMessage.textContent = 'Player 1 Wins!';
+                    winMessage.className = 'win-message player1-color';
+                } else {
+                    if (this.mode === 'singlePlayer') {
+                        winMessage.textContent = 'AI Wins!';
+                    } else {
+                        winMessage.textContent = 'Player 2 Wins!';
+                    }
+                    winMessage.className = 'win-message player2-color';
+                }
+
+                document.getElementById('winMenu').classList.remove('hidden');
+
+                // Create celebration particles
+                for (let i = 0; i < 5; i++) {
+                    setTimeout(() => {
+                        this.particles.createExplosion(
+                            Math.random() * this.width,
+                            Math.random() * this.height,
+                            winner.color,
+                            30
+                        );
+                    }, i * 200);
+                }
+            }
+
+            /**
+             * Render game
+             */
+            render() {
+                // Save context and scale
+                this.ctx.save();
+                this.ctx.scale(this.scaleX, this.scaleY);
+
+                // Clear canvas
+                this.ctx.fillStyle = '#0a0a0f';
+                this.ctx.fillRect(0, 0, this.width, this.height);
+
+                // Render background
+                this.background.render(this.ctx);
+
+                // Render center line
+                this.renderCenterLine();
+
+                // Render game objects
+                this.paddle1.render(this.ctx);
+                this.paddle2.render(this.ctx);
+                this.ball.render(this.ctx);
+
+                // Render particles
+                this.particles.render(this.ctx);
+
+                // Render score
+                this.renderScore();
+
+                // Restore context
+                this.ctx.restore();
+            }
+
+            /**
+             * Render center line
+             */
+            renderCenterLine() {
+                this.ctx.save();
+                this.ctx.strokeStyle = 'rgba(131, 56, 236, 0.3)';
+                this.ctx.lineWidth = 4;
+                this.ctx.shadowBlur = 10;
+                this.ctx.shadowColor = 'rgba(131, 56, 236, 0.5)';
+                this.ctx.setLineDash([20, 15]);
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.width / 2, 0);
+                this.ctx.lineTo(this.width / 2, this.height);
+                this.ctx.stroke();
+                this.ctx.restore();
+            }
+
+            /**
+             * Render score display
+             */
+            renderScore() {
+                this.ctx.save();
+                this.ctx.font = 'bold 72px Courier New';
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'top';
+
+                // Player 1 score
+                this.ctx.fillStyle = this.paddle1.color;
+                this.ctx.shadowBlur = 20;
+                this.ctx.shadowColor = this.paddle1.color;
+                this.ctx.fillText(this.paddle1.score, this.width / 4, 50);
+
+                // Player 2 score
+                this.ctx.fillStyle = this.paddle2.color;
+                this.ctx.shadowColor = this.paddle2.color;
+                this.ctx.fillText(this.paddle2.score, this.width * 3 / 4, 50);
+
+                this.ctx.restore();
+            }
+
+            /**
+             * Cleanup
+             */
+            destroy() {
+                if (this.animationId) {
+                    cancelAnimationFrame(this.animationId);
+                }
+                window.removeEventListener('keydown', this.handleKeyDown);
+                window.removeEventListener('keyup', this.handleKeyUp);
+                window.removeEventListener('resize', this.handleResize);
+            }
+        }
+
+        // ============================================================================
+        // MENU SYSTEM - Handle UI interactions
+        // ============================================================================
+        class MenuSystem {
+            constructor(game) {
+                this.game = game;
+                this.selectedMode = null;
+                this.selectedDifficulty = 'medium';
+
+                this.setupMenuListeners();
+            }
+
+            /**
+             * Setup menu button event listeners
+             */
+            setupMenuListeners() {
+                // Mode selection
+                document.getElementById('singlePlayerBtn').addEventListener('click', () => {
+                    this.selectMode('singlePlayer');
+                });
+
+                document.getElementById('twoPlayerBtn').addEventListener('click', () => {
+                    this.selectMode('twoPlayer');
+                });
+
+                // Difficulty selection
+                document.getElementById('easyBtn').addEventListener('click', () => {
+                    this.selectDifficulty('easy');
+                });
+
+                document.getElementById('mediumBtn').addEventListener('click', () => {
+                    this.selectDifficulty('medium');
+                });
+
+                document.getElementById('hardBtn').addEventListener('click', () => {
+                    this.selectDifficulty('hard');
+                });
+
+                // Start game
+                document.getElementById('startBtn').addEventListener('click', () => {
+                    this.startGame();
+                });
+
+                // Pause menu
+                document.getElementById('resumeBtn').addEventListener('click', () => {
+                    this.game.resume();
+                });
+
+                document.getElementById('restartBtn').addEventListener('click', () => {
+                    this.game.restart();
+                });
+
+                document.getElementById('mainMenuBtn').addEventListener('click', () => {
+                    this.game.returnToMenu();
+                });
+
+                // Win screen
+                document.getElementById('playAgainBtn').addEventListener('click', () => {
+                    this.game.restart();
+                });
+
+                document.getElementById('winMainMenuBtn').addEventListener('click', () => {
+                    this.game.returnToMenu();
+                });
+            }
+
+            /**
+             * Select game mode
+             */
+            selectMode(mode) {
+                this.selectedMode = mode;
+
+                // Update button styles
+                document.getElementById('singlePlayerBtn').classList.remove('selected');
+                document.getElementById('twoPlayerBtn').classList.remove('selected');
+
+                if (mode === 'singlePlayer') {
+                    document.getElementById('singlePlayerBtn').classList.add('selected');
+                    document.getElementById('difficultySection').style.display = 'block';
+                } else {
+                    document.getElementById('twoPlayerBtn').classList.add('selected');
+                    document.getElementById('difficultySection').style.display = 'none';
+                }
+
+                document.getElementById('startSection').style.display = 'block';
+            }
+
+            /**
+             * Select difficulty
+             */
+            selectDifficulty(difficulty) {
+                this.selectedDifficulty = difficulty;
+
+                // Update button styles
+                document.getElementById('easyBtn').classList.remove('selected');
+                document.getElementById('mediumBtn').classList.remove('selected');
+                document.getElementById('hardBtn').classList.remove('selected');
+                document.getElementById(`${difficulty}Btn`).classList.add('selected');
+            }
+
+            /**
+             * Start the game
+             */
+            startGame() {
+                if (!this.selectedMode) return;
+
+                document.getElementById('startMenu').classList.add('hidden');
+                this.game.start(this.selectedMode, this.selectedDifficulty);
+            }
+        }
+
+        // ============================================================================
+        // INITIALIZATION
+        // ============================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            const canvas = document.getElementById('gameCanvas');
+            const game = new Game(canvas);
+            const menu = new MenuSystem(game);
+
+            console.log('%c🎮 NEON PONG LOADED 🎮', 'color: #06ffa5; font-size: 24px; font-weight: bold;');
+            console.log('%cControls:', 'color: #8338ec; font-size: 16px; font-weight: bold;');
+            console.log('%cPlayer 1: W/S', 'color: #06ffa5; font-size: 14px;');
+            console.log('%cPlayer 2: ↑/↓', 'color: #ff006e; font-size: 14px;');
+            console.log('%cPause: ESC or SPACE', 'color: #3a86ff; font-size: 14px;');
+        });
+    </script>
+</body>
+</html>
